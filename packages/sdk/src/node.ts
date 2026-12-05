@@ -49,18 +49,24 @@ function resolveHostDaemonUrl(cliConfig?: CliConfig): string {
   return `http://${DEFAULT_HOST_DAEMON_LOCAL_BIND_HOST}:${config.BB_HOST_DAEMON_PORT}`;
 }
 
+function serverPasswordAuthorization(): string | null {
+  const password = process.env.BB_SERVER_PASSWORD;
+  if (password === undefined || password.length === 0) return null;
+  return `Bearer ${password}`;
+}
+
 function localServerAuthorization(url: string): string | null {
-  if (!URL.canParse(url) || !isLoopbackHostname(new URL(url).hostname)) {
-    return null;
+  if (URL.canParse(url) && isLoopbackHostname(new URL(url).hostname)) {
+    const homeDir = homedir();
+    const configured = process.env.BB_DATA_DIR?.trim();
+    const dataDir =
+      configured === undefined || configured.length === 0
+        ? resolveProdDataDir({ homeDir })
+        : parseDataDirEnvValue({ homeDir, rawDataDir: configured });
+    const token = readLocalAccessTokenSync(dataDir);
+    if (token !== null) return `Bearer ${token}`;
   }
-  const homeDir = homedir();
-  const configured = process.env.BB_DATA_DIR?.trim();
-  const dataDir =
-    configured === undefined || configured.length === 0
-      ? resolveProdDataDir({ homeDir })
-      : parseDataDirEnvValue({ homeDir, rawDataDir: configured });
-  const token = readLocalAccessTokenSync(dataDir);
-  return token === null ? null : `Bearer ${token}`;
+  return serverPasswordAuthorization();
 }
 
 function withLocalServerAuthorization(

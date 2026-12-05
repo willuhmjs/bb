@@ -128,7 +128,8 @@ These entries are startup-only:
   `BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD`, `BB_MARKETPLACE_URL`,
   `BB_PERF_DIAGNOSTICS`, `BB_TELEMETRY_URL`, `BB_QUERY_PLAN_AUDIT`, and
   `BB_TELEMETRY`
-- `BB_SERVER_BIND_HOST`, `BB_SERVER_PORT`, and all `BB_FF_*` feature flags
+- `BB_SERVER_BIND_HOST`, `BB_SERVER_PASSWORD`, `BB_SERVER_PORT`, and all
+  `BB_FF_*` feature flags
 
 Setting or unsetting one still reloads any other pending changes, but running
 processes keep their current values until a full launcher restart
@@ -258,6 +259,7 @@ change the host-daemon protocol.
 | `BB_SERVER_URL`                | `bb-app config`                                    | Remote CLI/host use     | Server targeted by the standalone `bb` CLI and `host-daemon` commands on this machine. Defaults to `http://127.0.0.1:38886`. It does not change where `npx bb-app` binds. Inside bb terminals, agent shells, and automation scripts (where `BB_CLI` is set), the standalone `bb` launcher hands off to `BB_CLI` with that shell's own environment and ignores this stored value. |
 | `BB_SERVER_BIND_HOST`          | `bb-app env`, environment, or `--server-bind-host` | Startup-only            | Server listener host: `127.0.0.1` (default) or `0.0.0.0`. Not a `bb-app config` key. See [Startup Flags](#startup-flags).                                                                                                                                                                                                                                                        |
 | `BB_SERVER_PORT`               | `bb-app env`, environment, or `--server-port`      | Startup-only            | HTTP listener port. Defaults to `38886`.                                                                                                                                                                                                                                                                                                                                         |
+| `BB_SERVER_PASSWORD`           | `bb-app env`, or environment                       | Startup-only            | Shared password every client must present to reach the server. Unset by default; an empty value fails startup. See [Server password](#server-password).                                                                                                                                                                                                                         |
 | `BB_HOST_DAEMON_PORT`          | `bb-app env`, environment, or `--host-daemon-port` | Startup-only            | Local host-daemon API port. Defaults to `38887`.                                                                                                                                                                                                                                                                                                                                 |
 | `BB_LOG_LEVEL`                 | `bb-app config`                                    | Startup-only debugging  | `trace`, `debug`, `info`, `warn`, `error`, or `fatal`.                                                                                                                                                                                                                                                                                                                           |
 | `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                                                                    |
@@ -277,6 +279,38 @@ connecting, including from the CLI or SDK; a matching `Host`/`Origin` or
 `X-Forwarded-Host` cannot authorize an unconfigured name. A proxy can preserve
 the configured host or forward to localhost. bb connect needs no additional
 configuration.
+
+## Server password
+
+`BB_SERVER_PASSWORD` (`bb-app env set BB_SERVER_PASSWORD <password>`) is an
+opt-in shared password for deployments that bind beyond loopback
+(`--server-bind-host 0.0.0.0`, a tailnet, LAN, or a reverse proxy). It is
+unset by default and changing it is startup-only: restart with
+`bb-app stop && bb-app start`.
+
+When it is set, open anonymous access stops applying to anyone: requests with
+no credential get `401 Unauthorized` with a `WWW-Authenticate: Basic`
+challenge, and browsers prompt for the password when they load the app.
+Everything already signed in keeps working unchanged — pairing-code sessions,
+device tokens, machine host keys, plugins, the local CLI, and bb connect
+through the gate's own sign-in. `/health` and the machine enrollment endpoints
+(`/install*`, `/internal/hosts/enroll*`) stay reachable so launchers and
+`install.sh` keep working, as do public plugin webhook routes.
+
+Clients send the password as `Authorization: Basic` (any user name) or
+`Authorization: Bearer`, or POST it to `POST /api/v1/access/password`, which
+answers with a session cookie like a browser pairing does. Wrong guesses are
+rate limited (a right password still signs in while throttled). The `bb` CLI
+and the Node SDK send `BB_SERVER_PASSWORD` from their own environment
+automatically, so a client on another machine works with
+`BB_SERVER_URL=https://bb.example.com BB_SERVER_PASSWORD=<password> bb thread
+list`. The password is compared in constant time and never logged or echoed.
+
+Because the header crosses the network with every request, treat this as a
+trusted-network measure and prefer TLS in front (a reverse proxy or Tailscale
+Serve) when clients cross untrusted links. Unpaired browsers cannot enter a
+pairing code through the sign-in screen while a password is set; generate
+pairing codes from the CLI, or drop the password to use the sign-in screen.
 
 ## General settings
 

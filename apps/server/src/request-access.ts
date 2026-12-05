@@ -10,6 +10,7 @@ import {
   DEVICE_ACCESS_TOKEN_PREFIX,
   type DeviceTokenCheck,
 } from "./services/access/access-service.js";
+import { serverPasswordMatches } from "./services/access/server-password.js";
 import { LOCAL_ACCESS_TOKEN_PREFIX } from "@bb/config/local-access-token";
 import { PLUGIN_RPC_CALLER_HEADER } from "./services/plugins/plugin-rpc-caller.js";
 import type { MachineAuthService } from "./services/machine-auth.js";
@@ -19,13 +20,15 @@ const GATE_HEADER_PREFIX = "x-bb-gate-";
 const REQUEST_ACCESS_CONTEXT_KEY = "bbRequestAccess";
 export const UNAUTHENTICATED_MESSAGE =
   "Sign in to this bb first: get a pairing code from `bb access pair` on the server machine or Settings → Devices on a signed-in device, then enter it on bb's sign-in screen (reload any open bb page) or run `bb access login --code <code>`. On the server machine the bb CLI signs in with <data dir>/local-access-token; set BB_DATA_DIR if bb uses another data directory.";
+export const PASSWORD_SIGN_IN_MESSAGE =
+  "This bb requires its server password: send it with HTTP Basic (any user name) or Authorization: Bearer, sign in with `curl -X POST .../api/v1/access/password`, or redeem a pairing code from `bb access pair`.";
 export const CREDENTIAL_REQUIRES_HTTPS_MESSAGE =
   "This sign-in was made over HTTPS and is not accepted over plain HTTP. Use the HTTPS address, or sign in again on this address.";
 
 export type RequestAccess =
   | {
       kind: "owner";
-      via: "local" | "in-process" | "plugin" | "connect" | "open";
+      via: "local" | "in-process" | "plugin" | "connect" | "open" | "password";
     }
   | { kind: "owner"; via: "credential"; credential: AccessCredential }
   | { kind: "machine"; via: "connect" | "host-key" }
@@ -66,6 +69,7 @@ export interface RequestAccessDeps {
   machineAuth: Pick<MachineAuthService, "verifyDaemonHostKey">;
   isPluginCallerToken: (token: string) => boolean;
   requireSignIn: () => boolean;
+  serverPassword: () => string | undefined;
 }
 
 export interface RequestAccessReader {
@@ -159,6 +163,20 @@ function authorizationToken(
   };
 }
 
+function basicPassword(authorization: string): string | null {
+  const match = /^Basic\s+(\S+)\s*$/iu.exec(authorization);
+  if (match === null) return null;
+  const decoded = Buffer.from(match[1]!, "base64").toString("utf8");
+  const separator = decoded.indexOf(":");
+  if (separator === -1) return null;
+  return decoded.slice(separator + 1);
+}
+
+function bearerTokenCandidate(authorization: string): string | null {
+  const match = /^Bearer\s+([\s\S]+)$/iu.exec(authorization);
+  return match?.[1] ?? null;
+}
+
 function credentialAccess(
   credential: AccessCredential,
   https: boolean,
@@ -216,6 +234,18 @@ async function directAccess(
   if (pluginCaller !== undefined && deps.isPluginCallerToken(pluginCaller)) {
     return { kind: "owner", via: "plugin" };
   }
+  const serverPassword = deps.serverPassword();
+  if (serverPassword !== undefined) {
+    const authorizationHeader = context.req.header("authorization") ?? "";
+    const basic = basicPassword(authorizationHeader);
+    const bearer = bearerTokenCandidate(authorizationHeader);
+    if (
+      (basic !== null && serverPasswordMatches(basic, serverPassword)) ||
+      (bearer !== null && serverPasswordMatches(bearer, serverPassword))
+    ) {
+      return { kind: "owner", via: "password" };
+    }
+  }
   const authorization = authorizationToken(context);
   if (authorization !== null) {
     const { scheme, token } = authorization;
@@ -270,7 +300,11 @@ function openWhenSignInIsOptional(
   access: RequestAccess,
   deps: RequestAccessDeps,
 ): RequestAccess {
-  return access.kind === "anonymous" && !deps.requireSignIn()
+  // A configured server password is its own access policy: nobody gets in
+  // without a credential, so open access stops applying on every peer.
+  return access.kind === "anonymous" &&
+    !deps.requireSignIn() &&
+    deps.serverPassword() === undefined
     ? { kind: "owner", via: "open" }
     : access;
 }
@@ -314,6 +348,7 @@ const AUTHENTICATED_PATH_PATTERN = /^\/(?:api|ws)(?:\/|$)/iu;
 const PLUGIN_WIRE_PATH_PATTERN = /^\/api\/v1\/plugins\/[^/]+\/http(?:\/|$)/u;
 const PUBLIC_API_REQUESTS = new Set([
   "GET /api/v1/access/session",
+  "POST /api/v1/access/password",
   "POST /api/v1/access/pairings/redeem",
   "POST /api/v1/access/token",
 ]);

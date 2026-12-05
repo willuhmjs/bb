@@ -23,7 +23,14 @@ const errorCodeSchema = z.object({ code: z.string() });
 export type ServerAuthorization =
   | { kind: "none" }
   | { kind: "local"; authorization: string }
+  | { kind: "password"; authorization: string }
   | { kind: "device"; serverUrl: string; credential: StoredServerCredential };
+
+function serverPasswordAuthorization(): ServerAuthorization {
+  const password = process.env.BB_SERVER_PASSWORD;
+  if (password === undefined || password.length === 0) return { kind: "none" };
+  return { kind: "password", authorization: `Bearer ${password}` };
+}
 
 export function resolveServerAuthorization(url: string): ServerAuthorization {
   if (!URL.canParse(url)) return { kind: "none" };
@@ -31,11 +38,13 @@ export function resolveServerAuthorization(url: string): ServerAuthorization {
   if (credential !== null) {
     return { kind: "device", serverUrl: serverOrigin(url), credential };
   }
-  if (!isLoopbackHostname(new URL(url).hostname)) return { kind: "none" };
-  const localToken = readLocalAccessTokenSync(resolveCliDataDir());
-  return localToken === null
-    ? { kind: "none" }
-    : { kind: "local", authorization: `Bearer ${localToken}` };
+  if (isLoopbackHostname(new URL(url).hostname)) {
+    const localToken = readLocalAccessTokenSync(resolveCliDataDir());
+    if (localToken !== null) {
+      return { kind: "local", authorization: `Bearer ${localToken}` };
+    }
+  }
+  return serverPasswordAuthorization();
 }
 
 async function renewDeviceToken(
@@ -111,6 +120,7 @@ export async function websocketHeaders(
     case "none":
       return {};
     case "local":
+    case "password":
       return { authorization: auth.authorization };
     case "device":
       return deviceRequestHeaders(

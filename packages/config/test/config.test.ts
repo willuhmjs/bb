@@ -172,6 +172,122 @@ describe("consumer-specific config", () => {
     ).toThrow(/BB_SERVER_BIND_HOST/u);
   });
 
+  it("keeps the server password unset when the variable is absent", () => {
+    expect(
+      loadServerConfig({
+        env: createServerRuntimeEnv({ BB_SERVER_PASSWORD: undefined }),
+      }),
+    ).not.toHaveProperty("BB_SERVER_PASSWORD");
+  });
+
+  it("loads the server password without trimming it", () => {
+    expect(
+      loadServerConfig({
+        env: createServerRuntimeEnv({ BB_SERVER_PASSWORD: " s3cret " }),
+      }).BB_SERVER_PASSWORD,
+    ).toBe(" s3cret ");
+  });
+
+  it("rejects an empty server password instead of disabling it silently", () => {
+    expect(() =>
+      loadServerConfig({
+        env: createServerRuntimeEnv({ BB_SERVER_PASSWORD: "" }),
+      }),
+    ).toThrow(/BB_SERVER_PASSWORD is empty/u);
+  });
+
+  it("parses the placeholder feature flag from env", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_FF_PLACEHOLDER: "true",
+      }),
+    });
+
+    expect(serverConfig.featureFlags.placeholder).toBe(true);
+  });
+
+  it("parses the initiator telemetry flag from env", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_FF_INITIATOR_TELEMETRY: "false",
+      }),
+    });
+
+    expect(serverConfig.featureFlags.initiatorTelemetry).toBe(false);
+  });
+
+  it("parses the timeline window event budget from env", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_FF_TIMELINE_WINDOW_EVENT_BUDGET: "4000",
+      }),
+    });
+
+    expect(serverConfig.featureFlags.timelineWindowEventBudget).toBe(4000);
+  });
+
+  it("rejects a non-positive timeline window event budget", () => {
+    expect(() =>
+      loadServerConfig({
+        env: createServerRuntimeEnv({
+          BB_FF_TIMELINE_WINDOW_EVENT_BUDGET: "0",
+        }),
+      }),
+    ).toThrow(/positive integer/);
+  });
+
+  it("rejects invalid feature flag booleans in server config", () => {
+    expect(() =>
+      loadServerConfig({
+        env: createServerRuntimeEnv({
+          BB_FF_PLACEHOLDER: "not-bool",
+        }),
+      }),
+    ).toThrow(/BB_FF_PLACEHOLDER/u);
+  });
+
+  it("uses 0.0.0-dev as the default BB_APP_VERSION in production", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_APP_VERSION: undefined,
+        NODE_ENV: "production",
+      }),
+    });
+
+    expect(serverConfig.BB_APP_VERSION).toBe("0.0.0-dev");
+  });
+
+  it("honors an explicit BB_APP_VERSION env override", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_APP_VERSION: "0.1.2",
+        NODE_ENV: "production",
+      }),
+    });
+
+    expect(serverConfig.BB_APP_VERSION).toBe("0.1.2");
+  });
+
+  it("parses the internal app surface marker for server telemetry", () => {
+    const serverConfig = loadServerConfig({
+      env: createServerRuntimeEnv({
+        BB_APP_SURFACE: "desktop",
+        NODE_ENV: "production",
+      }),
+    });
+
+    expect(serverConfig.BB_APP_SURFACE).toBe("desktop");
+
+    expect(() =>
+      loadServerConfig({
+        env: createServerRuntimeEnv({
+          BB_APP_SURFACE: "mobile",
+          NODE_ENV: "production",
+        }),
+      }),
+    ).toThrow("BB_APP_SURFACE must be one of desktop, web");
+  });
+
   it("lets tooling read the server port without validating unrelated server env", () => {
     const serverPortConfig = loadServerPortConfig({
       env: {

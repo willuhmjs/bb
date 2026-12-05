@@ -14,6 +14,7 @@ interface ApiErrorBody {
 interface ApiErrorOptions {
   details?: unknown;
   retryable?: boolean;
+  headers?: Record<string, string>;
 }
 
 interface TurnStartGuardFailureDetails {
@@ -25,6 +26,7 @@ interface TurnStartGuardFailureDetails {
 
 export class ApiError extends HTTPException {
   readonly body: ApiErrorBody;
+  readonly responseHeaders: Record<string, string> | undefined;
 
   constructor(
     status: ConstructorParameters<typeof HTTPException>[0],
@@ -35,6 +37,7 @@ export class ApiError extends HTTPException {
     super(status, { message });
     const resolvedOptions = normalizeApiErrorOptions(options);
     this.body = { code, message };
+    this.responseHeaders = resolvedOptions.headers;
     if (resolvedOptions.details !== undefined) {
       this.body.details = resolvedOptions.details;
     }
@@ -44,11 +47,13 @@ export class ApiError extends HTTPException {
   }
 
   toResponse(): Response {
+    const headers = new Headers({
+      "content-type": "application/json",
+      ...(this.responseHeaders ?? {}),
+    });
     return new Response(JSON.stringify(this.body), {
       status: this.status,
-      headers: {
-        "content-type": "application/json",
-      },
+      headers,
     });
   }
 }

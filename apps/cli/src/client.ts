@@ -55,7 +55,7 @@ export async function cliFetch(
   const auth: ServerAuthorization = headers.has("authorization")
     ? { kind: "none" }
     : resolveServerAuthorization(url);
-  if (auth.kind === "local") {
+  if (auth.kind === "local" || auth.kind === "password") {
     headers.set("authorization", auth.authorization);
     return fetch(input, { ...init, headers });
   }

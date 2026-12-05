@@ -186,6 +186,23 @@ export const BB_SERVER_BIND_HOST_ENV = defineEnvVar<ServerBindHost>({
   parse: parseServerBindHostEnvValue,
 });
 
+function parseServerPasswordEnvValue(args: EnvVarParseArgs): string {
+  if (args.value.length === 0) {
+    throw new Error(
+      `${args.name} is empty. Set a password, or unset the variable to keep the server without password sign-in.`,
+    );
+  }
+
+  return args.value;
+}
+
+export const BB_SERVER_PASSWORD_ENV = defineEnvVar<string>({
+  description:
+    "Shared server password. When set, every client must sign in: the password through HTTP Basic or Bearer auth, or an existing pairing, device token, or bb connect sign-in. Unset keeps access as configured.",
+  name: "BB_SERVER_PASSWORD",
+  parse: parseServerPasswordEnvValue,
+});
+
 export const BB_HOST_DAEMON_PORT_ENV = defineEnvVar<number>({
   description: "Port the host daemon listens on for local API requests",
   name: "BB_HOST_DAEMON_PORT",

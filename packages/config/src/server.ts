@@ -27,6 +27,7 @@ import {
   BB_TELEMETRY_URL_ENV,
   BB_SERVER_BIND_HOST_ENV,
   BB_SERVER_LAUNCH_ID_ENV,
+  BB_SERVER_PASSWORD_ENV,
   BB_APP_UPDATE_MODE_ENV,
   BB_CLI_LAUNCHER_ENV,
   BB_TELEMETRY_ENV,
@@ -65,6 +66,7 @@ export interface ServerConfig
   BB_MARKETPLACE_URL: string;
   BB_SERVER_BIND_HOST: ServerBindHost;
   BB_SERVER_LAUNCH_ID?: string;
+  BB_SERVER_PASSWORD?: string;
   BB_APP_UPDATE_MODE?: AppUpdateMode;
   BB_CLI_LAUNCHER?: string;
   BB_TELEMETRY: boolean;
@@ -252,6 +254,15 @@ export function loadServerConfig(
     value: readOptionalEnvVar({
       context: loader.context,
       definition: BB_SERVER_LAUNCH_ID_ENV,
+      env: loader.env,
+    }),
+  });
+  assignIfDefined({
+    key: "BB_SERVER_PASSWORD",
+    target: config,
+    value: readOptionalEnvVar({
+      context: loader.context,
+      definition: BB_SERVER_PASSWORD_ENV,
       env: loader.env,
     }),
   });

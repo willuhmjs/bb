@@ -443,11 +443,13 @@ import type {
 } from "./api/server-sweeps.js";
 import {
   createLocalSessionRequestSchema,
+  passwordSignInRequestSchema,
   redeemAccessPairingRequestSchema,
   setRequireSignInRequestSchema,
   type SetRequireSignInRequest,
   type SetRequireSignInResponse,
   type CreateLocalSessionRequest,
+  type PasswordSignInRequest,
   type RenewAccessTokenResponse,
   type SessionCookieResponse,
   type WebsocketTicketResponse,
@@ -505,6 +507,14 @@ export const publicApiRoutes = {
         redeemAccessPairingRequestSchema,
       ),
       response: jsonResponse<RedeemAccessPairingResponse>(),
+    }),
+    passwordSignIn: defineRoute({
+      path: "/access/password",
+      method: "post",
+      request: jsonRequest<EmptyInput, PasswordSignInRequest>(
+        passwordSignInRequestSchema,
+      ),
+      response: jsonResponse<AccessSessionResponse>(),
     }),
     listCredentials: defineRoute({
       path: "/access/credentials",

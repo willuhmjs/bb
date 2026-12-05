@@ -107,6 +107,7 @@ import {
   accessProblemMessage,
   getRequestAccess,
   isAuthenticatedAccess,
+  PASSWORD_SIGN_IN_MESSAGE,
   requiresAuthenticatedAccess,
   resolveRequestAccess,
   TUNNEL_MARKER_HEADER_NAME,
@@ -526,6 +527,7 @@ export function createApp(
       {
         ...deps,
         requireSignIn: () => isSignInRequired(deps.db),
+        serverPassword: () => deps.config.serverPassword,
         isPluginCallerToken: (token) => {
           const resolution = pluginService.resolveRpcCaller(token);
           return resolution.ok && resolution.caller.kind === "plugin";
@@ -580,14 +582,62 @@ export function createApp(
     }
     const access = getRequestAccess(context);
     if (isAuthenticatedAccess(access)) return next();
+    const passwordProtected = deps.config.serverPassword !== undefined;
+    const passwordOptions = passwordProtected
+      ? { headers: { "www-authenticate": 'Basic realm="bb", charset="UTF-8"' } }
+      : undefined;
     if (access.kind === "anonymous" && access.problem !== null) {
       throw new ApiError(
         401,
         access.problem,
         accessProblemMessage(access.problem),
+        passwordOptions,
       );
     }
-    throw new ApiError(401, "unauthenticated", UNAUTHENTICATED_MESSAGE);
+    throw new ApiError(
+      401,
+      "unauthenticated",
+      passwordProtected ? PASSWORD_SIGN_IN_MESSAGE : UNAUTHENTICATED_MESSAGE,
+      passwordOptions,
+    );
+  });
+  app.use("*", async (context, next) => {
+    // With a server password, the app shell itself needs the password so
+    // browsers get the Basic prompt on navigation. API and websocket routes
+    // answer through the gate above; /health, /install*, /internal/*, and the
+    // public plugin wire keep serving without it (launcher probes, machine
+    // enrollment, daemon sessions, and plugin webhooks).
+    if (deps.config.serverPassword === undefined) {
+      return next();
+    }
+    const path = context.req.path;
+    if (
+      path === "/health" ||
+      path === "/ws" ||
+      path.startsWith("/api/") ||
+      path.startsWith("/internal/") ||
+      path.startsWith("/install") ||
+      path.startsWith("/ws/")
+    ) {
+      return next();
+    }
+    if (isAuthenticatedAccess(getRequestAccess(context))) {
+      return next();
+    }
+    return new Response(
+      JSON.stringify({
+        code: "unauthenticated",
+        message: PASSWORD_SIGN_IN_MESSAGE,
+      }),
+      {
+        status: 401,
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "www-authenticate": 'Basic realm="bb", charset="UTF-8"',
+        },
+      },
+    );
   });
   app.onError(createServerErrorHandler(deps.logger));
   app.get("/health", async (context) => {

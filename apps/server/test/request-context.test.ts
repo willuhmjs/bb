@@ -55,6 +55,7 @@ describe("request context", () => {
             machineAuth: { verifyDaemonHostKey: async () => null },
             isPluginCallerToken: () => false,
             requireSignIn: () => true,
+            serverPassword: () => undefined,
           },
           getTrustedRemoteAddress(context),
         );

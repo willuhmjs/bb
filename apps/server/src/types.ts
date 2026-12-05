@@ -40,6 +40,7 @@ export interface ServerRuntimeConfig {
   appUrl?: string;
   devAppPort?: number;
   launchId?: string;
+  serverPassword?: string;
 }
 
 export interface AppDeps {

@@ -41,6 +41,7 @@ function createInternalHostRouteApp(args: CreateHostRouteAppArgs): Hono {
         ...args.deps,
         isPluginCallerToken: () => false,
         requireSignIn: () => args.requireSignIn ?? true,
+        serverPassword: () => undefined,
       },
       args.trustedRemoteAddress,
     );

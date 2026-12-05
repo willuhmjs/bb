@@ -224,6 +224,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     performanceDiagnosticsAvailable: serverConfig.BB_PERF_DIAGNOSTICS,
     serverPort: serverConfig.BB_SERVER_PORT,
     sharedSkillRoots: { user: [], project: [] },
+    ...(serverConfig.BB_SERVER_PASSWORD === undefined
+      ? {}
+      : { serverPassword: serverConfig.BB_SERVER_PASSWORD }),
   };
 
   const providerRegistry = createProviderRegistryService({
@@ -522,13 +525,21 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     });
   }
 
+  if (serverConfig.BB_SERVER_PASSWORD !== undefined) {
+    logger.info(
+      { bindHost: serverConfig.BB_SERVER_BIND_HOST },
+      "Server password sign-in is on: every client must present the password or another bb credential",
+    );
+  }
+
   if (
     !isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST) &&
-    !isSignInRequired(db)
+    !isSignInRequired(db) &&
+    serverConfig.BB_SERVER_PASSWORD === undefined
   ) {
     logger.warn(
       { bindHost: serverConfig.BB_SERVER_BIND_HOST },
-      "SECURITY WARNING: Require sign-in is off, so anyone who can reach this address gets full access, including command execution and file reads. Turn it on with `bb access require-sign-in on`, or bind only behind a trusted network boundary.",
+      "SECURITY WARNING: Require sign-in is off, so anyone who can reach this address gets full access, including command execution and file reads. Turn it on with `bb access require-sign-in on`, set BB_SERVER_PASSWORD, or bind only behind a trusted network boundary.",
     );
   }
 

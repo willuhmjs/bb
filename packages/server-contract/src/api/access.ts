@@ -9,6 +9,8 @@ export const appShellAccessStateSchema = z
 export type AppShellAccessState = z.infer<typeof appShellAccessStateSchema>;
 
 export const ACCESS_UNAUTHENTICATED_ERROR_CODE = "unauthenticated";
+export const ACCESS_INVALID_PASSWORD_ERROR_CODE = "invalid_password";
+export const ACCESS_PASSWORD_RATE_LIMITED_ERROR_CODE = "password_rate_limited";
 export const ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE =
   "credential_requires_https";
 export const ACCESS_TOKEN_EXPIRED_ERROR_CODE = "access_token_expired";
@@ -25,7 +27,15 @@ export const accessSessionResponseSchema = z
   .object({
     authenticated: z.boolean(),
     via: z
-      .enum(["local", "plugin", "connect", "credential", "machine", "open"])
+      .enum([
+        "local",
+        "plugin",
+        "connect",
+        "credential",
+        "machine",
+        "open",
+        "password",
+      ])
       .nullable(),
     credentialId: z.string().nullable(),
     problem: accessProblemSchema.nullable(),
@@ -33,6 +43,15 @@ export const accessSessionResponseSchema = z
   })
   .strict();
 export type AccessSessionResponse = z.infer<typeof accessSessionResponseSchema>;
+
+export const MAX_PASSWORD_SIGN_IN_PASSWORD_LENGTH = 1024;
+
+export const passwordSignInRequestSchema = z
+  .object({
+    password: z.string().min(1).max(MAX_PASSWORD_SIGN_IN_PASSWORD_LENGTH),
+  })
+  .strict();
+export type PasswordSignInRequest = z.infer<typeof passwordSignInRequestSchema>;
 
 export const accessPairingSchema = z
   .object({

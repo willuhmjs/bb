@@ -484,6 +484,7 @@ describe("header sanitising on a real listener", () => {
           machineAuth: { verifyDaemonHostKey: async () => null },
           isPluginCallerToken: () => false,
           requireSignIn: () => true,
+          serverPassword: () => undefined,
         },
         "127.0.0.1",
       );

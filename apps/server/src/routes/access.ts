@@ -1,6 +1,8 @@
 import { getExperiments, getRequireSignIn, setRequireSignIn } from "@bb/db";
 import {
   ACCESS_CREDENTIAL_LABEL_MAX_LENGTH,
+  ACCESS_INVALID_PASSWORD_ERROR_CODE,
+  ACCESS_PASSWORD_RATE_LIMITED_ERROR_CODE,
   ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
   ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
   publicApiRoutes,
@@ -23,8 +25,14 @@ import {
   type RequestAccessReader,
 } from "../request-access.js";
 import { getTrustedRemoteAddress } from "../request-context.js";
+import {
+  createAttemptThrottle,
+  MAX_PASSWORD_FAILURES,
+  PASSWORD_FAILURE_WINDOW_MS,
+} from "../services/access/attempt-throttle.js";
 import type { AccessCredential } from "../services/access/access-service.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
+import { serverPasswordMatches } from "../services/access/server-password.js";
 import type { ServerAppDeps } from "../types.js";
 
 const ACCESS_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
@@ -242,6 +250,10 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   });
   const routes = publicApiRoutes.access;
   const cookieName = (): string => accessCookieName(deps.config.serverPort);
+  const passwordThrottle = createAttemptThrottle({
+    maxFailures: MAX_PASSWORD_FAILURES,
+    windowMs: PASSWORD_FAILURE_WINDOW_MS,
+  });
 
   get(routes.session, (context) => {
     context.header("cache-control", "no-store");
@@ -334,6 +346,45 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
           ),
         });
     }
+  });
+
+  post(routes.passwordSignIn, (context, payload) => {
+    context.header("cache-control", "no-store");
+    const remoteAddress = getTrustedRemoteAddress(context) ?? "unknown-peer";
+    const retryAt = passwordThrottle.blocked(remoteAddress);
+    if (!serverPasswordMatches(payload.password, deps.config.serverPassword)) {
+      if (retryAt !== null) {
+        throw new ApiError(
+          429,
+          ACCESS_PASSWORD_RATE_LIMITED_ERROR_CODE,
+          "Too many wrong passwords. Wait a few minutes, then try again.",
+          { details: { retryAt }, retryable: true },
+        );
+      }
+      passwordThrottle.recordFailure(remoteAddress);
+      throw new ApiError(
+        401,
+        ACCESS_INVALID_PASSWORD_ERROR_CODE,
+        "That password is wrong.",
+      );
+    }
+    // A right password always lands: flooding wrong guesses must not lock
+    // the real client out, exactly like pairing codes.
+    passwordThrottle.clear(remoteAddress);
+    const secureOnly = isHttpsRequest(context, remoteAddress);
+    const issued = deps.access.createBrowserSession({
+      label: browserLabel(context.req.header("user-agent")),
+      origin: requestOrigin(context, remoteAddress),
+      secureOnly,
+    });
+    setSessionCookie(context, issued.token, secureOnly);
+    return context.json({
+      authenticated: true,
+      credentialId: issued.credential.id,
+      problem: null,
+      requireSignIn: isSignInRequired(deps.db),
+      via: "password",
+    } satisfies AccessSessionResponse);
   });
 
   post(routes.renewToken, (context) => {

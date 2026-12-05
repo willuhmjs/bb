@@ -274,6 +274,16 @@ or reverse proxy, run `npx bb-app config set BB_APP_URL https://bb.example.com`
 before connecting, including from the CLI or SDK; forwarded host headers cannot
 authorize an unconfigured name. BB Connect needs no additional configuration.
 
+`BB_SERVER_PASSWORD` (`bb-app env set BB_SERVER_PASSWORD <password>`,
+startup-only) adds an opt-in shared password for servers exposed beyond
+loopback. Once set, every client must sign in: send the password as HTTP Basic
+(any user name) or `Authorization: Bearer`, POST it to
+`POST /api/v1/access/password` for a session cookie, or keep using pairing
+codes, device tokens, and bb connect. The `bb` CLI and Node SDK send the
+password automatically when it is set in their environment. Unauthenticated
+API and websocket requests get 401; `/health` and machine enrollment stay
+reachable. See Server password in docs/configuration.md.
+
 Keyboard shortcuts
 
 Settings → Keyboard records per-command shortcut overrides, persisted

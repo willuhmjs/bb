@@ -204,6 +204,7 @@ const STARTUP_ONLY_MANAGED_ENV_KEYS = new Set<string>([
   "BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD",
   "BB_TELEMETRY_URL",
   "BB_SERVER_BIND_HOST",
+  "BB_SERVER_PASSWORD",
   "BB_SERVER_PORT",
   "BB_TELEMETRY",
 ]);
@@ -1591,8 +1592,8 @@ Startup-only server and launcher keys:
   BB_EXTERNAL_URL, BB_HOST_DAEMON_PORT, BB_INHERITED_SKILLS_ROOTS,
   BB_LOG_LEVEL, BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD, BB_PERF_DIAGNOSTICS,
   BB_TELEMETRY_URL,
-  BB_SERVER_BIND_HOST, BB_SERVER_PORT, BB_TELEMETRY, and BB_FF_* feature
-  flags.
+  BB_SERVER_BIND_HOST, BB_SERVER_PASSWORD, BB_SERVER_PORT, BB_TELEMETRY, and
+  BB_FF_* feature flags.
   Changes require a full bb-app restart with bb-app stop && bb-app start,
   or a desktop app restart. BB_APP_URL can instead be changed live with
   bb-app config.
