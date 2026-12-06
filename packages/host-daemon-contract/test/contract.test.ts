@@ -1116,8 +1116,29 @@ describe("host-daemon command schemas", () => {
     ).toBe(false);
   });
 
+  it("accepts a contributed MCP server only with a usable name and an address a machine can reach", () => {
+    const server = {
+      name: "bb",
+      url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+      headers: { "x-gateway-token": "token-1" },
+      source: { plugin: "gateway" },
+    };
+    const parses = (value: unknown): boolean =>
+      contract.hostDaemonMcpServerSchema.safeParse(value).success;
+
+    expect(parses(server)).toBe(true);
+    expect(parses({ ...server, url: "https://docs.example/mcp" })).toBe(true);
+    expect(parses({ ...server, name: "my server" })).toBe(false);
+    expect(parses({ ...server, name: "" })).toBe(false);
+    expect(parses({ ...server, url: "file:///etc/passwd" })).toBe(false);
+    expect(parses({ ...server, url: { serverPath: "api/v1" } })).toBe(false);
+    expect(parses({ ...server, headers: { "x-token": 5 } })).toBe(false);
+    expect(parses({ ...server, source: {} })).toBe(false);
+    expect(parses({ ...server, timeoutMs: 5 })).toBe(false);
+  });
+
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(292);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(293);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1169,7 +1190,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -1818,6 +1840,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -1855,6 +1878,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be concise.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -1913,6 +1937,20 @@ describe("host-daemon command schemas", () => {
             inputSchema: { type: "object" },
           },
         ],
+        mcpServers: [
+          {
+            name: "bb",
+            url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+            headers: { "x-gateway-token": "token-1" },
+            source: { plugin: "gateway" },
+          },
+          {
+            name: "docs",
+            url: "https://docs.example/mcp",
+            headers: {},
+            source: { plugin: "docs" },
+          },
+        ],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "replace",
@@ -1920,6 +1958,10 @@ describe("host-daemon command schemas", () => {
     ).toMatchObject({
       type: "thread.start",
       bridgeLaunch: BRIDGE_LAUNCH,
+      mcpServers: [
+        { name: "bb", url: { serverPath: "/api/v1/plugins/gateway/http/mcp" } },
+        { name: "docs", url: "https://docs.example/mcp" },
+      ],
       input: [
         {
           mentions: [
@@ -1978,6 +2020,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append" as const,
@@ -2022,6 +2065,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
       instructionMode: "replace",
@@ -2068,6 +2112,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be a helpful coding agent.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2131,6 +2176,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: CONTRIBUTED_ENV,
       injectedSkillSources: [],
       instructionMode: "append",
@@ -2170,6 +2216,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: CONTRIBUTED_ENV,
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2249,6 +2296,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
       instructionMode: "append",
@@ -2275,6 +2323,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2419,6 +2468,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -2467,6 +2517,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -2507,6 +2558,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
         },
         target: { mode: "start" },
       }),
@@ -2538,6 +2590,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
       }),
     ).toThrow();
   });
@@ -2570,6 +2623,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2607,6 +2661,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",

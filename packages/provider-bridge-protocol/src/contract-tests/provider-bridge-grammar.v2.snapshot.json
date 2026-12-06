@@ -310,7 +310,8 @@
     "grammarVersions": "default",
     "steerMode": "default",
     "skills": "default",
-    "commands": "default"
+    "commands": "default",
+    "mcpServers": "default"
   },
   "recoveryNotification": {
     "threadId": "optional",
