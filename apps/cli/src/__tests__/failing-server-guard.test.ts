@@ -153,6 +153,10 @@ const COMMANDS_THAT_NEED_NO_SERVER = new Map([
   ["server delete-old-copy", "deletes a local old server copy"],
   ["server import", "reads a local archive before it calls the server"],
   [
+    "server set-password",
+    "writes a bcrypt hash into a local data directory and says it does not call a server",
+  ],
+  [
     "server install-machine-service",
     "installs a local service for a moved server's data directory",
   ],

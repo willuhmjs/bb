@@ -32,7 +32,7 @@ import {
 } from "../services/access/attempt-throttle.js";
 import type { AccessCredential } from "../services/access/access-service.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
-import { serverPasswordMatches } from "../services/access/server-password.js";
+import { serverPasswordMatches } from "@bb/config/server-password";
 import type { ServerAppDeps } from "../types.js";
 
 const ACCESS_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
@@ -348,11 +348,16 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
     }
   });
 
-  post(routes.passwordSignIn, (context, payload) => {
+  post(routes.passwordSignIn, async (context, payload) => {
     context.header("cache-control", "no-store");
     const remoteAddress = getTrustedRemoteAddress(context) ?? "unknown-peer";
     const retryAt = passwordThrottle.blocked(remoteAddress);
-    if (!serverPasswordMatches(payload.password, deps.config.serverPassword)) {
+    if (
+      !(await serverPasswordMatches(
+        payload.password,
+        deps.config.serverPassword,
+      ))
+    ) {
       if (retryAt !== null) {
         throw new ApiError(
           429,

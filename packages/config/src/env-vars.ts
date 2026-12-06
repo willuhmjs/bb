@@ -198,7 +198,7 @@ function parseServerPasswordEnvValue(args: EnvVarParseArgs): string {
 
 export const BB_SERVER_PASSWORD_ENV = defineEnvVar<string>({
   description:
-    "Shared server password. When set, every client must sign in: the password through HTTP Basic or Bearer auth, or an existing pairing, device token, or bb connect sign-in. Unset keeps access as configured.",
+    "Shared server password. When set, every client must sign in: the password through HTTP Basic or Bearer auth, or an existing pairing, device token, or bb connect sign-in. Hashed with bcrypt at startup; prefer `bb server set-password` over keeping the raw value here. Unset keeps access as configured.",
   name: "BB_SERVER_PASSWORD",
   parse: parseServerPasswordEnvValue,
 });

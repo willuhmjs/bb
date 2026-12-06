@@ -134,6 +134,7 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb server import`
 - `bb server unlock`
 - `bb server allow-connect`
+- `bb server set-password`
 - `bb server delete-old-copy`
 - `bb server sweeps`
 - `bb server sweeps retry`

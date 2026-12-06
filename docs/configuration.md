@@ -259,7 +259,7 @@ change the host-daemon protocol.
 | `BB_SERVER_URL`                | `bb-app config`                                    | Remote CLI/host use     | Server targeted by the standalone `bb` CLI and `host-daemon` commands on this machine. Defaults to `http://127.0.0.1:38886`. It does not change where `npx bb-app` binds. Inside bb terminals, agent shells, and automation scripts (where `BB_CLI` is set), the standalone `bb` launcher hands off to `BB_CLI` with that shell's own environment and ignores this stored value. |
 | `BB_SERVER_BIND_HOST`          | `bb-app env`, environment, or `--server-bind-host` | Startup-only            | Server listener host: `127.0.0.1` (default) or `0.0.0.0`. Not a `bb-app config` key. See [Startup Flags](#startup-flags).                                                                                                                                                                                                                                                        |
 | `BB_SERVER_PORT`               | `bb-app env`, environment, or `--server-port`      | Startup-only            | HTTP listener port. Defaults to `38886`.                                                                                                                                                                                                                                                                                                                                         |
-| `BB_SERVER_PASSWORD`           | `bb-app env`, or environment                       | Startup-only            | Shared password every client must present to reach the server. Unset by default; an empty value fails startup. See [Server password](#server-password).                                                                                                                                                                                                                         |
+| `BB_SERVER_PASSWORD`           | `bb-app env`, or environment                       | Startup-only            | Shared password every client must present to reach the server; `bb server set-password` stores a bcrypt hash instead. Unset by default; an empty value fails startup. See [Server password](#server-password).                                                                                                                                                                   |
 | `BB_HOST_DAEMON_PORT`          | `bb-app env`, environment, or `--host-daemon-port` | Startup-only            | Local host-daemon API port. Defaults to `38887`.                                                                                                                                                                                                                                                                                                                                 |
 | `BB_LOG_LEVEL`                 | `bb-app config`                                    | Startup-only debugging  | `trace`, `debug`, `info`, `warn`, `error`, or `fatal`.                                                                                                                                                                                                                                                                                                                           |
 | `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                                                                    |
@@ -282,14 +282,16 @@ configuration.
 
 ## Server password
 
-`BB_SERVER_PASSWORD` (`bb-app env set BB_SERVER_PASSWORD <password>`) is an
-opt-in shared password for deployments that bind beyond loopback
-(`--server-bind-host 0.0.0.0`, a tailnet, LAN, or a reverse proxy). It is
-unset by default and changing it is startup-only: restart with
+`bb server set-password` is the recommended way: it prompts twice, stores a
+bcrypt hash (cost 12) in `<data-dir>/server-password` (mode 0600), and takes
+effect on the next restart. Alternatively set `BB_SERVER_PASSWORD`
+(`bb-app env set BB_SERVER_PASSWORD <password>`) to the raw password; the
+server bcrypt-hashes it at startup and the environment value overrides the
+file. Both are opt-in, unset by default, and startup-only: restart with
 `bb-app stop && bb-app start`.
 
-When it is set, open anonymous access stops applying to anyone: requests with
-no credential get `401 Unauthorized` with a `WWW-Authenticate: Basic`
+When either is set, open anonymous access stops applying to anyone: requests
+with no credential get `401 Unauthorized` with a `WWW-Authenticate: Basic`
 challenge, and browsers prompt for the password when they load the app.
 Everything already signed in keeps working unchanged — pairing-code sessions,
 device tokens, machine host keys, plugins, the local CLI, and bb connect
@@ -304,7 +306,10 @@ rate limited (a right password still signs in while throttled). The `bb` CLI
 and the Node SDK send `BB_SERVER_PASSWORD` from their own environment
 automatically, so a client on another machine works with
 `BB_SERVER_URL=https://bb.example.com BB_SERVER_PASSWORD=<password> bb thread
-list`. The password is compared in constant time and never logged or echoed.
+list`. The server never keeps or logs the raw password: checks are bcrypt
+comparisons against the stored hash, with correct credentials cached briefly
+per process so the comparison does not run on every request. As with all
+bcrypt, passwords longer than 72 bytes are truncated.
 
 Because the header crosses the network with every request, treat this as a
 trusted-network measure and prefer TLS in front (a reverse proxy or Tailscale

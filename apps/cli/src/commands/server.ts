@@ -13,6 +13,10 @@ import {
   SERVER_CONNECT_HOLD_FILE_NAME,
 } from "@bb/server-archive";
 import type { ServerMoveStatus } from "@bb/server-contract";
+import {
+  hashServerPassword,
+  writeServerPasswordHash,
+} from "@bb/config/server-password";
 import { action, CliExitError } from "../action.js";
 import { createCliBbSdk } from "../client.js";
 import { resolveBbCliVersion } from "../version.js";
@@ -91,6 +95,84 @@ function allowConnectCommand(dataDir: string): string {
   return isDefaultDataDir(dataDir)
     ? "bb server allow-connect"
     : `bb server allow-connect --data-dir ${dataDir}`;
+}
+
+function promptHiddenLine(message: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const input = process.stdin;
+    const output = process.stdout;
+    if (!input.isTTY || !output.isTTY) {
+      reject(new Error("a terminal is required to read the password"));
+      return;
+    }
+    let value = "";
+    const onData = (chunk: Buffer): void => {
+      for (const char of chunk.toString("utf8")) {
+        if (char === "\r" || char === "\n") {
+          input.off("data", onData);
+          input.setRawMode(false);
+          input.pause();
+          output.write("\n");
+          resolve(value);
+          return;
+        }
+        if (char === "\u0003") {
+          input.off("data", onData);
+          input.setRawMode(false);
+          input.pause();
+          output.write("\n");
+          reject(
+            new CliExitError("Password prompt cancelled", 130, {
+              code: "cancelled",
+              hint: null,
+            }),
+          );
+          return;
+        }
+        if (char === "\u007f" || char === "\b") {
+          value = value.slice(0, -1);
+          output.write("\b \b");
+          continue;
+        }
+        if ((char.codePointAt(0) ?? 0) >= 0x20) {
+          value += char;
+          output.write("*");
+        }
+      }
+    };
+    output.write(message);
+    input.resume();
+    input.setRawMode(true);
+    input.on("data", onData);
+  });
+}
+
+async function promptForServerPassword(): Promise<string> {
+  const first = await promptHiddenLine("New server password: ");
+  if (first.length === 0) {
+    throw new CliExitError("The password cannot be empty", 1, {
+      code: "password_required",
+      hint: null,
+    });
+  }
+  const second = await promptHiddenLine("Confirm server password: ");
+  if (first !== second) {
+    throw new CliExitError("The passwords did not match", 1, {
+      code: "password_mismatch",
+      hint: null,
+    });
+  }
+  return first;
+}
+
+export async function setServerPassword(args: {
+  dataDir: string;
+  password: string;
+}): Promise<string> {
+  return writeServerPasswordHash({
+    dataDir: args.dataDir,
+    hash: hashServerPassword(args.password),
+  });
 }
 
 const STOPPED_FOLLOWING_MESSAGE =
@@ -607,6 +689,42 @@ export function registerServerCommands(
         if (outputJson(opts, { dataDir, connectHoldRemoved })) return;
         console.log(
           `Removed the bb connect hold from ${dataDir}. bb account and bb connect start the next time this server starts; restart bb if it's already running.`,
+        );
+      }),
+    );
+
+  server
+    .command("set-password")
+    .description(
+      "Make every client of this bb present a password (writes a bcrypt hash; does not call a server)",
+    )
+    .option(
+      "--data-dir <dir>",
+      "Data directory of the server (default: BB_DATA_DIR or ~/.bb)",
+    )
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (opts: LocalServerCommandOptions) => {
+        const dataDir = resolveLocalDataDir(opts.dataDir);
+        if (!process.stdin.isTTY || !process.stdout.isTTY) {
+          throw new CliExitError(
+            "bb server set-password needs a terminal to read the password",
+            1,
+            {
+              code: "password_tty_required",
+              hint: "Run it in an interactive terminal, or set BB_SERVER_PASSWORD in the server's environment instead.",
+            },
+          );
+        }
+        const password = await promptForServerPassword();
+        const path = await setServerPassword({ dataDir, password });
+        if (outputJson(opts, { dataDir, path })) return;
+        console.log(`Password written to ${path}`);
+        console.log(
+          `Restart the server for the change to take effect (${startServerHint(dataDir)}).`,
+        );
+        console.log(
+          "BB_SERVER_PASSWORD in the server's environment overrides this file.",
         );
       }),
     );

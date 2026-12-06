@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { hashServerPassword } from "@bb/config/server-password";
 import { createApp } from "../../src/server.js";
 import {
   createTestAppHarness,
@@ -16,6 +17,7 @@ import {
 const LAN_PEER = "192.168.1.20";
 const LAN_HOST = `${LAN_PEER}:3334`;
 const PASSWORD = "hunter2 secret";
+const PASSWORD_HASH = hashServerPassword(PASSWORD, 4);
 
 interface Harness {
   harness: TestAppHarness;
@@ -111,7 +113,7 @@ describe("server password unset (the default)", () => {
 
 describe("server password set", () => {
   it("refuses anonymous API and shell requests from any peer", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     for (const peer of [LAN_PEER, "127.0.0.1"]) {
       const response = await send(target, "/api/v1/projects", { peer });
       expect(response.status, peer).toBe(401);
@@ -137,7 +139,7 @@ describe("server password set", () => {
   });
 
   it("still lets the server machine in with its local token", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const loopback = { peer: "127.0.0.1", host: "127.0.0.1:3334" };
     expect((await send(target, "/api/v1/projects", loopback)).status).toBe(401);
     expect(
@@ -155,7 +157,7 @@ describe("server password set", () => {
   });
 
   it("signs a client in with a Basic or Bearer password", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const accepted: Record<string, string>[] = [
       { authorization: `Bearer ${PASSWORD}` },
       { authorization: basicHeader(PASSWORD) },
@@ -176,7 +178,7 @@ describe("server password set", () => {
   });
 
   it("refuses wrong, malformed, and unrelated credentials", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const refused: Record<string, string>[] = [
       { authorization: `Bearer ${PASSWORD}x` },
       { authorization: `Bearer x${PASSWORD}` },
@@ -195,7 +197,7 @@ describe("server password set", () => {
   });
 
   it("keeps machine host keys and bb connect gate verdicts working", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     expect(
       (
         await send(target, "/api/v1/projects", {
@@ -218,7 +220,7 @@ describe("server password set", () => {
   });
 
   it("signs a browser in with the password and sets a session cookie", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const signedIn = await send(target, "/api/v1/access/password", {
       method: "POST",
       headers: { origin: `http://${LAN_HOST}` },
@@ -243,7 +245,7 @@ describe("server password set", () => {
   });
 
   it("refuses wrong passwords and throttles repeated guesses", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const guess = () =>
       send(target, "/api/v1/access/password", {
         method: "POST",
@@ -267,7 +269,7 @@ describe("server password set", () => {
   });
 
   it("does not leak the password in any response body", async () => {
-    const target = await createHarness({ serverPassword: PASSWORD });
+    const target = await createHarness({ serverPassword: PASSWORD_HASH });
     const responses = await Promise.all([
       send(target, "/api/v1/projects"),
       send(target, "/api/v1/access/password", {
@@ -311,7 +313,7 @@ describe("server password on a real listener", () => {
   }
 
   it("refuses an unauthenticated realtime socket and accepts the password", async () => {
-    server = await startTestServer({ serverPassword: PASSWORD });
+    server = await startTestServer({ serverPassword: PASSWORD_HASH });
     const port = new URL(server.baseUrl).port;
     expect(await socketOutcome(`ws://127.0.0.1:${port}/ws`, {})).toBe(401);
     expect(

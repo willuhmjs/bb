@@ -10,8 +10,8 @@ import {
   DEVICE_ACCESS_TOKEN_PREFIX,
   type DeviceTokenCheck,
 } from "./services/access/access-service.js";
-import { serverPasswordMatches } from "./services/access/server-password.js";
 import { LOCAL_ACCESS_TOKEN_PREFIX } from "@bb/config/local-access-token";
+import { serverPasswordMatches } from "@bb/config/server-password";
 import { PLUGIN_RPC_CALLER_HEADER } from "./services/plugins/plugin-rpc-caller.js";
 import type { MachineAuthService } from "./services/machine-auth.js";
 
@@ -240,8 +240,9 @@ async function directAccess(
     const basic = basicPassword(authorizationHeader);
     const bearer = bearerTokenCandidate(authorizationHeader);
     if (
-      (basic !== null && serverPasswordMatches(basic, serverPassword)) ||
-      (bearer !== null && serverPasswordMatches(bearer, serverPassword))
+      (basic !== null &&
+        (await serverPasswordMatches(basic, serverPassword))) ||
+      (bearer !== null && (await serverPasswordMatches(bearer, serverPassword)))
     ) {
       return { kind: "owner", via: "password" };
     }

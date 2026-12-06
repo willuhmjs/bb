@@ -8,6 +8,11 @@
       "types": "./src/server.ts",
       "default": "./src/server.ts"
     },
+    "./server-password": {
+      "source": "./src/server-password.ts",
+      "types": "./src/server-password.ts",
+      "default": "./src/server-password.ts"
+    },
     "./vite-dev": {
       "source": "./src/vite-dev.ts",
       "types": "./src/vite-dev.ts",
@@ -174,6 +179,7 @@
   "dependencies": {
     "@bb/domain": "workspace:*",
     "@bb/process-utils": "workspace:*",
+    "bcryptjs": "^3.0.3",
     "fs-native-extensions": "1.5.0",
     "zod": "4.6.7"
   },

@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerConfig } from "@bb/config/server";
 import { isLoopbackHostname } from "@bb/config/loopback";
+import { resolveServerPasswordHash } from "@bb/config/server-password";
 import { toOptionalString } from "@bb/config/strings";
 import { createLogger } from "@bb/logger";
 import {
@@ -211,6 +212,10 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const isProduction = process.env.NODE_ENV === "production";
   const staticDir =
     isProduction && existsSync(appDistDir) ? appDistDir : undefined;
+  const serverPasswordHash = resolveServerPasswordHash({
+    envPassword: serverConfig.BB_SERVER_PASSWORD,
+    dataDir: serverConfig.BB_DATA_DIR,
+  });
   const runtimeConfig: ServerRuntimeConfig = {
     appVersion: serverConfig.BB_APP_VERSION,
     builtinSkillsRootPath: resolveBuiltinSkillsRootPath(),
@@ -224,9 +229,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     performanceDiagnosticsAvailable: serverConfig.BB_PERF_DIAGNOSTICS,
     serverPort: serverConfig.BB_SERVER_PORT,
     sharedSkillRoots: { user: [], project: [] },
-    ...(serverConfig.BB_SERVER_PASSWORD === undefined
+    ...(serverPasswordHash === undefined
       ? {}
-      : { serverPassword: serverConfig.BB_SERVER_PASSWORD }),
+      : { serverPassword: serverPasswordHash }),
   };
 
   const providerRegistry = createProviderRegistryService({
@@ -525,7 +530,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     });
   }
 
-  if (serverConfig.BB_SERVER_PASSWORD !== undefined) {
+  if (serverPasswordHash !== undefined) {
     logger.info(
       { bindHost: serverConfig.BB_SERVER_BIND_HOST },
       "Server password sign-in is on: every client must present the password or another bb credential",
@@ -535,11 +540,11 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   if (
     !isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST) &&
     !isSignInRequired(db) &&
-    serverConfig.BB_SERVER_PASSWORD === undefined
+    serverPasswordHash === undefined
   ) {
     logger.warn(
       { bindHost: serverConfig.BB_SERVER_BIND_HOST },
-      "SECURITY WARNING: Require sign-in is off, so anyone who can reach this address gets full access, including command execution and file reads. Turn it on with `bb access require-sign-in on`, set BB_SERVER_PASSWORD, or bind only behind a trusted network boundary.",
+      "SECURITY WARNING: Require sign-in is off, so anyone who can reach this address gets full access, including command execution and file reads. Turn it on with `bb access require-sign-in on`, set BB_SERVER_PASSWORD or run `bb server set-password`, or bind only behind a trusted network boundary.",
     );
   }
 
